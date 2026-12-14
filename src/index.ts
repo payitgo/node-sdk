@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export const VERSION = "0.9.0";
+export const VERSION = "0.10.0";
 
 /** Where the gateway lives when neither `baseUrl` nor PAYITGO_BASE_URL is set. */
 const DEFAULT_BASE_URL = "https://api.payitgo.co";
@@ -333,6 +333,40 @@ export interface WebhookDelivery {
   resolution_note?: string;
   created_at: string;
   history?: WebhookDeliveryAttempt[];
+}
+
+/** A gateway key waiting to take over from the one in use. */
+export interface RelayKeyNext {
+  /** The last 4 characters of the waiting key: the key itself is never returned. */
+  last4: string;
+  /** When the waiting key takes over (RFC 3339). */
+  usable_at: string;
+}
+
+/** Your gateway's key for the mode, as payitgo keeps it: sealed, so only its last 4 characters show. */
+export interface RelayKey {
+  /** The last 4 characters of the key in use. */
+  last4: string;
+  /** When the key was set (RFC 3339). */
+  set_at: string;
+  /** Present only while a live replacement key waits its day to take over. */
+  next?: RelayKeyNext;
+}
+
+/**
+ * The relay of the key's mode: the address your integration calls in place of your
+ * gateway's, and your gateway's key as payitgo holds it. A test key reads the test
+ * mode, a live key the live one.
+ */
+export interface RelayInfo {
+  /** payitgo turned the relay on for your account. */
+  enabled: boolean;
+  /** The mode read: your key's. */
+  livemode: boolean;
+  /** The relay address your integration calls. */
+  url: string;
+  /** null while the mode has no gateway key. */
+  key: RelayKey | null;
 }
 
 // ── Payout types ──────────────────────────────────────────────────────────────
@@ -1012,6 +1046,8 @@ export class Payitgo {
   readonly webhooks: Webhooks;
   /** The key's mode's events, as their webhooks carried them: to replay any you missed. */
   readonly events: Events;
+  /** The relay: keep your current gateway, and tell payitgo its key. */
+  readonly relay: Relay;
   /** @internal */
   readonly webhookSecret?: string;
   /** @internal */
@@ -1046,6 +1082,7 @@ export class Payitgo {
     this.payoutWallets = new PayoutWallets(this);
     this.webhooks = new Webhooks(this);
     this.events = new Events(this);
+    this.relay = new Relay(this);
   }
 
   /**
@@ -1421,6 +1458,35 @@ class Webhooks {
     const key = secret || this.client.webhookSecret;
     if (!key) throw new SignatureVerificationError("no webhook secret: pass one, or set the client's webhookSecret");
     return webhooks.constructEvent<T>(payload, signatureHeader, key, toleranceSeconds);
+  }
+}
+
+/**
+ * Keeping your current gateway: payitgo creates each payment there with your
+ * gateway's own API key, which it keeps sealed and never returns (only its last 4
+ * characters). A test key manages the test key, a live key the live one. Reading
+ * takes any key of the account but a storefront's; setting takes a full-access key.
+ */
+class Relay {
+  constructor(private readonly client: Payitgo) {}
+
+  /** The relay: its address, whether it is on, and your gateway's key in use (last 4 only; null when the mode has none). */
+  async get(): Promise<RelayInfo> {
+    const res = await this.client.request<{ relay: RelayInfo }>("GET", "/v1/relay");
+    return res.relay;
+  }
+
+  /**
+   * Sets your gateway's API key for the mode. payitgo checks it with your gateway
+   * first: a key your gateway does not accept is refused (400) and nothing changes.
+   * A new live key takes over a day later (`key.next` shows when); the first live
+   * key and every test key are used at once. Safe to retry. An empty key is refused
+   * (400) without a request.
+   */
+  async setKey(key: string): Promise<RelayInfo> {
+    if (typeof key !== "string" || !key.trim()) throw new PayitgoError("payitgo: key is required", 400);
+    const res = await this.client.request<{ relay: RelayInfo }>("PUT", "/v1/relay/key", { key });
+    return res.relay;
   }
 }
 

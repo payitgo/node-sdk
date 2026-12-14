@@ -192,6 +192,27 @@ app.post("/payitgo/ipn", express.raw({ type: "application/json" }), async (req, 
 **Testing it.** `await payitgo.webhooks.test()` queues a signed `ping` event to the
 webhook's URL and returns its delivery (`400` when no URL is set).
 
+## Relay
+
+Keeping your current gateway? payitgo creates each payment there with your gateway's own API
+key, one per mode (a test key manages the test key, a live key the live one). Read the relay
+and set the key:
+
+```ts
+const relay = await payitgo.relay.get();
+// { enabled, livemode, url: "https://api.payitgo.co/relay/v1",
+//   key: { last4, set_at, next?: { last4, usable_at } } | null }
+
+await payitgo.relay.setKey(process.env.GATEWAY_API_KEY!); // the same shape back
+```
+
+Your gateway's key is never returned, only its last 4 characters (`key` is `null` while the
+mode has none). payitgo checks the key with your gateway first, and refuses one it does not
+accept (`400`). A new live key takes over a day later (`key.next.usable_at`); the first live key
+and every test key are used at once. A read-only or storefront key gets `403`, and `502` means
+your gateway did not answer the check: nothing was kept, try again. See
+[Keep your current gateway](https://api.payitgo.co/docs/relay).
+
 ## Payouts
 
 Pay your own clients (withdrawals from your platform, prizes, payroll) from your **payout
@@ -423,6 +444,8 @@ await payitgo.webhooks.set(url);                      // Webhook
 await payitgo.webhooks.remove();                      // Webhook, url null (the secret stays)
 await payitgo.webhooks.test();                        // WebhookDelivery of a "ping" event
 await payitgo.events.list({ type?, after?, created_after?, limit? }); // { events, has_more }: oldest first, to replay
+await payitgo.relay.get();                            // RelayInfo { enabled, livemode, url, key: { last4, set_at, next? } | null }
+await payitgo.relay.setKey(key);                      // RelayInfo: your gateway's key (only its last 4 come back)
 payitgo.webhooks.constructEvent(rawBody, signatureHeader, secret?, toleranceSeconds = 300);
 Payitgo.webhooks.constructEvent(rawBody, signatureHeader, secret, toleranceSeconds = 300); // no client needed
 ```
