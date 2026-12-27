@@ -54,7 +54,7 @@ app.post("/payitgo/ipn", express.raw({ type: "application/json" }), (req, res) =
 ```
 
 Start with a test key, where you [simulate](#test-mode) what the customer pays; switch to
-a live key when the account owner has turned live mode on. A key does not say its mode
+a live key once the account owner has confirmed their email. A key does not say its mode
 (the dashboard shows a Test or Live badge next to it): `await payitgo.isLive()` asks
 payitgo, once.
 
@@ -208,7 +208,7 @@ await payitgo.relay.setKey(process.env.GATEWAY_API_KEY!); // the same shape back
 
 Your gateway's key is never returned, only its last 4 characters (`key` is `null` while the
 mode has none). payitgo checks the key with your gateway first, and refuses one it does not
-accept (`400`). A new live key takes over a day later (`key.next.usable_at`); the first live key
+accept (`400`). A new live key takes over a day later (`key.next.usable_at`); the account's very first live key
 and every test key are used at once. A read-only or storefront key gets `403`, and `502` means
 your gateway did not answer the check: nothing was kept, try again. See
 [Keep your current gateway](https://api.payitgo.co/docs/relay).
