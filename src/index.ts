@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export const VERSION = "0.10.1";
+export const VERSION = "0.10.2";
 
 /** Where the gateway lives when neither `baseUrl` nor PAYITGO_BASE_URL is set. */
 const DEFAULT_BASE_URL = "https://api.payitgo.co";
@@ -859,9 +859,9 @@ export interface CreatePayoutBatchParams {
   name?: string;
   /** Default: your payout settings'. */
   fee_paid_by?: PayoutFeePaidBy;
-  /** Default: your payout settings'. */
+  /** Default: same_network, each payment from the wallet's own coin. */
   convert?: PayoutConvertRule;
-  /** With convert: the wallet's coin to pay other coins from, e.g. "USDT_TRC20". Default: your payout settings'. */
+  /** With convert: the wallet's coin to pay other coins from, e.g. "USDT_TRC20" (the default). */
   convert_from?: string;
   /** An https:// URL that gets this batch's events instead of the account's webhook URL (a payment's own webhook_url wins). */
   webhook_url?: string;
